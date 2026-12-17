@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { CameraOff, AlertCircle, CheckCircle, TrendingUp, Mic, MicOff } from 'lucide-react';
+import { CameraOff, AlertCircle, CheckCircle, TrendingUp, Mic, MicOff, Download } from 'lucide-react';
 import io, { Socket } from 'socket.io-client';
+import { SessionRecord, buildSessionRecord } from './utils/sessionRecord';
+import { generateReportPdf } from './utils/reportPdf';
+import { saveSession } from './utils/sessionHistory';
+import SessionHistory from './components/SessionHistory';
 
 const API_BASE_URL = 'http://localhost:5000/api';
 const SOCKET_URL = 'http://localhost:5000';
@@ -92,6 +96,8 @@ const IntegratedSpeakingCoachDemo: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [grade, setGrade] = useState<string | null>(null);
   const [hasFinalScore, setHasFinalScore] = useState<boolean>(false);
+  const [lastSessionRecord, setLastSessionRecord] = useState<SessionRecord | null>(null);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState<number>(0);
 
   // Refs
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -107,6 +113,8 @@ const IntegratedSpeakingCoachDemo: React.FC = () => {
   const frameSentAtRef = useRef<number>(0);
   const lastMetricsAtRef = useRef<number>(0);
   const consecutivePollFailuresRef = useRef<number>(0);
+  const sessionStartAtRef = useRef<number | null>(null);
+  const savedSessionRef = useRef<boolean>(false);
 
   // State
   const [bodyMetrics, setBodyMetrics] = useState<BodyMetricsState>({
@@ -401,6 +409,9 @@ const IntegratedSpeakingCoachDemo: React.FC = () => {
       setIsStarting(true);
       setError(null);
       setHasFinalScore(false);
+      setLastSessionRecord(null);
+      savedSessionRef.current = false;
+      sessionStartAtRef.current = null;
       setGrade(null);
       setBodyScore(0);
       setVerbalScore(0);
@@ -529,6 +540,7 @@ const IntegratedSpeakingCoachDemo: React.FC = () => {
       isActiveRef.current = true;
       frameInFlightRef.current = false;
       lastMetricsAtRef.current = Date.now();
+      sessionStartAtRef.current = Date.now();
       consecutivePollFailuresRef.current = 0;
       setIsActive(true);
       setIsStarting(false);
@@ -564,6 +576,11 @@ const IntegratedSpeakingCoachDemo: React.FC = () => {
     setIsActive(false);
     setSessionStatus('Finishing analysis...');
 
+    const durationSeconds = sessionStartAtRef.current
+      ? Math.max(0, Math.round((Date.now() - sessionStartAtRef.current) / 1000))
+      : 0;
+    sessionStartAtRef.current = null;
+
     releaseLocalMedia();
 
     // Call Backend Stop API with a timeout so UI never hangs if backend is unreachable
@@ -581,6 +598,13 @@ const IntegratedSpeakingCoachDemo: React.FC = () => {
       if (result.final_metrics) {
         updateMetrics(result.final_metrics as BackendMetricsData);
         setHasFinalScore(true);
+        const record = buildSessionRecord(result.final_metrics, durationSeconds, audioEnabled);
+        setLastSessionRecord(record);
+        if (!savedSessionRef.current) {
+          savedSessionRef.current = true;
+          saveSession(record);
+          setHistoryRefreshKey((prev) => prev + 1);
+        }
         setSessionStatus(`Session complete. Final score: ${Number(result.final_metrics.combined_score).toFixed(1)}/10.`);
       } else {
         setSessionStatus('Session stopped. No final score was available.');
@@ -768,8 +792,8 @@ const IntegratedSpeakingCoachDemo: React.FC = () => {
                     onClick={isActive ? stopSession : startSession}
                     disabled={isStarting || (!isActive && !serverReady)}
                     className={`px-8 py-3 rounded-xl font-semibold text-white transition-all transform active:scale-95 ${isActive
-                        ? 'bg-red-500 hover:bg-red-600 shadow-lg shadow-red-500/20'
-                        : 'bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-600/20 disabled:cursor-not-allowed disabled:opacity-60'
+                      ? 'bg-red-500 hover:bg-red-600 shadow-lg shadow-red-500/20'
+                      : 'bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-600/20 disabled:cursor-not-allowed disabled:opacity-60'
                       }`}
                   >
                     {isStarting ? 'Starting…' : isActive ? 'End Session' : 'Start Session'}
@@ -782,7 +806,19 @@ const IntegratedSpeakingCoachDemo: React.FC = () => {
             <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold text-gray-900">{hasFinalScore ? 'Final Session Score' : 'Overall Performance'}</h3>
-                <TrendingUp className="text-gray-400" size={20} />
+                <div className="flex items-center gap-3">
+                  {hasFinalScore && lastSessionRecord && (
+                    <button
+                      type="button"
+                      onClick={() => void generateReportPdf(lastSessionRecord)}
+                      className="px-4 py-2 rounded-xl text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 transition-colors flex items-center gap-2"
+                    >
+                      <Download size={16} />
+                      Download Report
+                    </button>
+                  )}
+                  <TrendingUp className="text-gray-400" size={20} />
+                </div>
               </div>
               <div className="flex items-end gap-4">
                 <div className="text-5xl font-bold text-gray-900">{combinedScore.toFixed(1)}</div>
@@ -876,6 +912,8 @@ const IntegratedSpeakingCoachDemo: React.FC = () => {
 
           </div>
         </div>
+
+        <SessionHistory refreshKey={historyRefreshKey} />
       </div>
     </div>
   );

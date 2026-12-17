@@ -5,13 +5,18 @@ import { fileURLToPath } from 'node:url';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const viteEntry = join(projectRoot, 'node_modules', 'vite', 'bin', 'vite.js');
-const localPython = join(
-  projectRoot,
-  '.venv',
-  process.platform === 'win32' ? 'Scripts' : 'bin',
-  process.platform === 'win32' ? 'python.exe' : 'python'
-);
-const pythonCommand = process.env.PYTHON || (existsSync(localPython) ? localPython : 'python');
+const venvDirs = ['.venv', 'myenv', 'venv'];
+const localPython = venvDirs
+  .map((dir) =>
+    join(
+      projectRoot,
+      dir,
+      process.platform === 'win32' ? 'Scripts' : 'bin',
+      process.platform === 'win32' ? 'python.exe' : 'python'
+    )
+  )
+  .find((candidate) => existsSync(candidate));
+const pythonCommand = process.env.PYTHON || localPython || 'python';
 
 if (!existsSync(viteEntry)) {
   console.error('Frontend dependencies are missing. Run npm install first.');
