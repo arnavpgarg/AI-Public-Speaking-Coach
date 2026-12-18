@@ -22,7 +22,7 @@ ENV HOME=/home/user \
 WORKDIR $HOME/app
 
 # CPU-only PyTorch (the default wheel bundles ~2 GB of CUDA libraries)
-RUN pip install --no-cache-dir torch==2.1.0 --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir torch==2.1.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu
 COPY --chown=user requirements-deploy.txt .
 RUN pip install --no-cache-dir -r requirements-deploy.txt
 
