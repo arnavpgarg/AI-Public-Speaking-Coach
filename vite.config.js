@@ -7,6 +7,7 @@ export default defineConfig({
     entries: ['index.html']
   },
   server: {
+    allowedHosts: ['.trycloudflare.com'],
     watch: {
       ignored: ['**/myenv/**', '**/.venv/**', '**/venv/**', '**/__pycache__/**']
     },
