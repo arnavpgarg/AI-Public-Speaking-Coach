@@ -1,13 +1,51 @@
 # AI Public Speaking Coach - Setup & Usage Guide
 
----
-title: AI Public Speaking Coach
-emoji: 🎤
-colorFrom: blue
-colorTo: purple
-sdk: docker
-app_port: 7860
----
+## 🐳 Run It with Docker (Quickest Way)
+
+You only need [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+
+```bash
+docker run -p 7860:7860 arnavvgarrg11/ai-public-speaking-coach:latest
+```
+
+Then open **http://localhost:7860** and allow **camera and microphone** access.
+
+- The first run downloads the image (a few GB). Later runs start straight away.
+- The first start takes **1–2 minutes** while the AI models load. The page waits for them.
+- Use a recent **Chrome or Edge**.
+- If port 7860 is busy, use another port, for example `-p 7861:7860`, and open http://localhost:7861.
+- On Windows PowerShell, run commands one at a time, not joined with `&&`.
+- To stop it, press `Ctrl+C` in the terminal.
+
+<details>
+<summary>Prefer to build it from source?</summary>
+
+```bash
+git clone https://github.com/arnavpgarg/AI-Public-Speaking-Coach.git
+cd AI-Public-Speaking-Coach
+docker build -t coach .
+docker run -p 7860:7860 coach
+```
+
+The first build takes a while because it downloads the AI models and libraries.
+
+</details>
+
+## 🎥 Demo
+
+[Watch the demo video](https://youtu.be/W3-noHPxttc)
+
+## ✨ Features
+
+- **Real-time body language analysis:** eye contact, facial expression, hand movement and posture
+- **Real-time audio analysis:** tone, pitch, pace and filler words
+- **Overall score and grade** for every session
+- **Downloadable PDF report** with all scores and areas to improve
+- **Past performances:** your last 5 sessions, each with date, duration, key improvements, delete and download
+
+## 🛠 Tech Stack
+
+React · Vite · Tailwind CSS · Flask · Flask-SocketIO · MediaPipe · OpenAI Whisper · librosa · PyTorch · Docker
 
 
 ## 📋 Table of Contents
