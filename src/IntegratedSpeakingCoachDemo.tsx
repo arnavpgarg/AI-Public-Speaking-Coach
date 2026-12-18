@@ -6,8 +6,9 @@ import { generateReportPdf } from './utils/reportPdf';
 import { saveSession } from './utils/sessionHistory';
 import SessionHistory from './components/SessionHistory';
 
-const API_BASE_URL = 'http://localhost:5000/api';
-const SOCKET_URL = 'http://localhost:5000';
+// In production the backend serves the frontend, so use the same origin; local dev is unchanged.
+const API_BASE_URL = import.meta.env.PROD ? '/api' : 'http://localhost:5000/api';
+const SOCKET_URL = import.meta.env.PROD ? window.location.origin : 'http://localhost:5000';
 
 const getStatusFromScore = (score: number): 'good' | 'warning' | 'poor' => {
   if (score >= 8) return 'good';

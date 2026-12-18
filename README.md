@@ -1,5 +1,15 @@
 # AI Public Speaking Coach - Setup & Usage Guide
 
+---
+title: AI Public Speaking Coach
+emoji: 🎤
+colorFrom: blue
+colorTo: purple
+sdk: docker
+app_port: 7860
+---
+
+
 ## 📋 Table of Contents
 
 1. [Quick Start](#quick-start)

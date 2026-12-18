@@ -1,0 +1,129 @@
+diff --git a/.dockerignore b/.dockerignore
+new file mode 100644
+index 0000000..c2082f9
+--- /dev/null
++++ b/.dockerignore
+@@ -0,0 +1,9 @@
++node_modules
++dist
++.git
++.venv
++venv
++myenv
++__pycache__
++*.pyc
++.env*
+diff --git a/Dockerfile b/Dockerfile
+new file mode 100644
+index 0000000..be18233
+--- /dev/null
++++ b/Dockerfile
+@@ -0,0 +1,37 @@
++# ---- Stage 1: build the React frontend ----
++FROM node:20-slim AS frontend
++WORKDIR /build
++COPY package*.json ./
++RUN npm ci
++COPY . .
++RUN npm run build
++
++# ---- Stage 2: Python backend + built frontend ----
++FROM python:3.10-slim
++RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
++    && rm -rf /var/lib/apt/lists/*
++
++# Hugging Face Spaces runs containers as uid 1000
++RUN useradd -m -u 1000 user
++USER user
++ENV HOME=/home/user \
++    PATH=/home/user/.local/bin:$PATH \
++    XDG_CACHE_HOME=/home/user/.cache \
++    NUMBA_CACHE_DIR=/tmp/numba \
++    PYTHONUNBUFFERED=1
++WORKDIR $HOME/app
++
++# CPU-only PyTorch (the default wheel bundles ~2 GB of CUDA libraries)
++RUN pip install --no-cache-dir torch==2.1.0 --index-url https://download.pytorch.org/whl/cpu
++COPY --chown=user requirements-deploy.txt .
++RUN pip install --no-cache-dir -r requirements-deploy.txt
++
++# Bake the Whisper model into the image so the first session doesn't download it
++RUN python -c "import whisper; whisper.load_model('tiny')"
++
++COPY --chown=user *.py ./
++COPY --chown=user --from=frontend /build/dist ./dist
++
++EXPOSE 7860
++# ONE worker: the backend keeps a single global session. Threads handle websockets.
++CMD gunicorn -k gthread -w 1 --threads 32 --timeout 300 -b 0.0.0.0:${PORT:-7860} wsgi:app
+diff --git a/requirements-deploy.txt b/requirements-deploy.txt
+new file mode 100644
+index 0000000..10cf5bd
+--- /dev/null
++++ b/requirements-deploy.txt
+@@ -0,0 +1,18 @@
++# Only the packages the code actually imports (pyaudio, transformers, eventlet and the dev tools in
++# requirements_file.txt are never used by the app). Versions match requirements_file.txt.
++flask==3.0.0
++flask-cors==4.0.0
++flask-socketio==5.3.6
++simple-websocket
++gunicorn
++pillow
++numpy==1.24.3
++scipy==1.11.4
++librosa==0.10.1
++soundfile==0.12.1
++resampy==0.4.2
++audioread==3.0.1
++praat-parselmouth==0.4.3
++mediapipe==0.10.21
++opencv-python==4.8.1.78
++openai-whisper==20250625
+diff --git a/src/IntegratedSpeakingCoachDemo.tsx b/src/IntegratedSpeakingCoachDemo.tsx
+index 4d7c0e7..0c867ec 100644
+--- a/src/IntegratedSpeakingCoachDemo.tsx
++++ b/src/IntegratedSpeakingCoachDemo.tsx
+@@ -6,8 +6,9 @@ import { generateReportPdf } from './utils/reportPdf';
+ import { saveSession } from './utils/sessionHistory';
+ import SessionHistory from './components/SessionHistory';
+ 
+-const API_BASE_URL = 'http://localhost:5000/api';
+-const SOCKET_URL = 'http://localhost:5000';
++// In production the backend serves the frontend, so use the same origin; local dev is unchanged.
++const API_BASE_URL = import.meta.env.PROD ? '/api' : 'http://localhost:5000/api';
++const SOCKET_URL = import.meta.env.PROD ? window.location.origin : 'http://localhost:5000';
+ 
+ const getStatusFromScore = (score: number): 'good' | 'warning' | 'poor' => {
+   if (score >= 8) return 'good';
+diff --git a/wsgi.py b/wsgi.py
+new file mode 100644
+index 0000000..600ba53
+--- /dev/null
++++ b/wsgi.py
+@@ -0,0 +1,25 @@
++"""Production entry point: one process serves the API, Socket.IO and the built frontend (dist/)."""
++import os
++import threading
++
++from flask import abort, send_from_directory
++
++from backend_server import app, warmup_coach
++
++DIST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dist')
++
++
++@app.route('/', defaults={'path': ''})
++@app.route('/<path:path>')
++def serve_frontend(path):
++    if path.startswith('api/') or path.startswith('socket.io/'):
++        abort(404)
++    if path and os.path.isfile(os.path.join(DIST_DIR, path)):
++        return send_from_directory(DIST_DIR, path)
++    return send_from_directory(DIST_DIR, 'index.html')
++
++
++# backend_server.py only preloads the models when run directly; do it here for gunicorn.
++_warmup = threading.Timer(1.5, warmup_coach)
++_warmup.daemon = True
++_warmup.start()
